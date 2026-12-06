@@ -297,7 +297,16 @@ class _HomePageState extends State<HomePage> {
                     const SizedBox(height: 6),
                     const Text('Pendaftaran lembaga akan tersedia pada tahap berikutnya.'),
                     const SizedBox(height: 12),
-                    OutlinedButton.icon(onPressed: () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Fitur pembuatan lembaga sedang disiapkan.'))), icon: const Icon(Icons.add), label: const Text('Siapkan lembaga')),
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        final created = await Navigator.of(context).push<bool>(
+                          MaterialPageRoute(builder: (_) => const CreateInstitutionPage()),
+                        );
+                        if (created == true) loadInstitution();
+                      },
+                      icon: const Icon(Icons.add),
+                      label: const Text('Daftarkan lembaga'),
+                    ),
                   ]),
                 ),
               )
@@ -334,6 +343,160 @@ class _HomePageState extends State<HomePage> {
       ),
     );
   }
+}
+
+
+class CreateInstitutionPage extends StatefulWidget {
+  const CreateInstitutionPage({super.key});
+
+  @override
+  State<CreateInstitutionPage> createState() => _CreateInstitutionPageState();
+}
+
+class _CreateInstitutionPageState extends State<CreateInstitutionPage> {
+  final formKey = GlobalKey<FormState>();
+  final name = TextEditingController();
+  final npsn = TextEditingController();
+  final email = TextEditingController();
+  final phone = TextEditingController();
+  final address = TextEditingController();
+  final village = TextEditingController();
+  final district = TextEditingController();
+  final regency = TextEditingController();
+  final province = TextEditingController();
+  String type = 'MTs';
+  bool busy = false;
+  String? error;
+
+  static const types = ['SD', 'MI', 'SMP', 'MTs', 'SMA', 'MA', 'SMK', 'Perguruan Tinggi', 'Lainnya'];
+
+  String get level {
+    switch (type) {
+      case 'SD':
+      case 'MI':
+        return 'SD_MI';
+      case 'SMP':
+      case 'MTs':
+        return 'SMP_MTs';
+      case 'SMA':
+      case 'MA':
+        return 'SMA_MA';
+      case 'SMK':
+        return 'SMK';
+      case 'Perguruan Tinggi':
+        return 'Perguruan_Tinggi';
+      default:
+        return 'Lainnya';
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final controller in [name, npsn, email, phone, address, village, district, regency, province]) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> save() async {
+    if (!formKey.currentState!.validate()) return;
+    final user = Supabase.instance.client.auth.currentUser;
+    if (user == null) return;
+    setState(() { busy = true; error = null; });
+    try {
+      final row = await Supabase.instance.client.from('institutions').insert({
+        'name': name.text.trim(),
+        'institution_type': type,
+        'education_level': level,
+        'npsn': npsn.text.trim().isEmpty ? null : npsn.text.trim(),
+        'email': email.text.trim().isEmpty ? null : email.text.trim(),
+        'phone': phone.text.trim().isEmpty ? null : phone.text.trim(),
+        'address': address.text.trim().isEmpty ? null : address.text.trim(),
+        'village': village.text.trim().isEmpty ? null : village.text.trim(),
+        'district': district.text.trim().isEmpty ? null : district.text.trim(),
+        'regency': regency.text.trim().isEmpty ? null : regency.text.trim(),
+        'province': province.text.trim().isEmpty ? null : province.text.trim(),
+        'created_by': user.id,
+      }).select('id').single();
+
+      await Supabase.instance.client.from('institution_members').insert({
+        'institution_id': row['id'],
+        'user_id': user.id,
+        'role': 'owner',
+        'is_active': true,
+      });
+
+      if (mounted) Navigator.of(context).pop(true);
+    } on PostgrestException catch (e) {
+      setState(() => error = e.code == '23505'
+          ? 'NPSN sudah terdaftar. Periksa kembali nomor NPSN.'
+          : 'Belum berhasil menyimpan: ${e.message}');
+    } catch (_) {
+      setState(() => error = 'Terjadi kendala saat menyimpan. Silakan coba kembali.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Widget field(TextEditingController controller, String label, {TextInputType? keyboard, bool required = false}) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: TextFormField(
+          controller: controller,
+          keyboardType: keyboard,
+          textCapitalization: TextCapitalization.words,
+          decoration: InputDecoration(labelText: label),
+          validator: required ? (v) => (v == null || v.trim().isEmpty) ? '$label wajib diisi' : null : null,
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Daftarkan Lembaga', style: TextStyle(fontWeight: FontWeight.bold))),
+        body: Form(
+          key: formKey,
+          child: ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              const Text('Identitas lembaga', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 14),
+              field(name, 'Nama lembaga', required: true),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: DropdownButtonFormField<String>(
+                  value: type,
+                  decoration: const InputDecoration(labelText: 'Jenis lembaga'),
+                  items: types.map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                  onChanged: busy ? null : (v) => setState(() => type = v ?? type),
+                ),
+              ),
+              field(npsn, 'NPSN (opsional)', keyboard: TextInputType.number),
+              field(email, 'Email lembaga', keyboard: TextInputType.emailAddress),
+              field(phone, 'Nomor telepon', keyboard: TextInputType.phone),
+              const SizedBox(height: 8),
+              const Text('Alamat lembaga', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 14),
+              field(address, 'Alamat lengkap'),
+              field(village, 'Desa / Kelurahan'),
+              field(district, 'Kecamatan'),
+              field(regency, 'Kabupaten / Kota'),
+              field(province, 'Provinsi'),
+              if (error != null) Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(error!, style: const TextStyle(color: Colors.red)),
+              ),
+              FilledButton(
+                onPressed: busy ? null : save,
+                style: FilledButton.styleFrom(backgroundColor: MadrasahkuTheme.green, padding: const EdgeInsets.symmetric(vertical: 16)),
+                child: busy
+                    ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Text('Simpan lembaga'),
+              ),
+              const SizedBox(height: 20),
+            ],
+          ),
+        ),
+      );
 }
 
 class ModuleTile extends StatelessWidget {
