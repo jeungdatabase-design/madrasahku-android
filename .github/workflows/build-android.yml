@@ -33,6 +33,8 @@ jobs:
           cp pubspec.yaml /tmp/madrasahku/pubspec.yaml
           rm -rf /tmp/madrasahku/lib
           cp -R lib /tmp/madrasahku/lib
+          sed -i '/<manifest/a\\    <uses-permission android:name="android.permission.INTERNET" />' /tmp/madrasahku/android/app/src/main/AndroidManifest.xml
+          grep -n INTERNET /tmp/madrasahku/android/app/src/main/AndroidManifest.xml
 
       - name: Resolve packages
         working-directory: /tmp/madrasahku
