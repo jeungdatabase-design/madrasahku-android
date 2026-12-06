@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
-const supabaseAnonKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
+const supabaseUrl = String.fromEnvironment('SUPABASE_URL', defaultValue: 'https://togptodcwjwxqyytuirz.supabase.co');
+const supabaseAnonKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY', defaultValue: 'sb_publishable_lVSd1sOSU0Lv0VF39YBL-g_aEndmGLd');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
